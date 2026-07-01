@@ -3,137 +3,102 @@ local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
 local RunService = game:GetService("RunService")
 
+-- Global variables for flying
 local Flying = false
-local FlyConnection
-
-_G.FlySpeed = 50 -- Using a global variable so your toggle can read it
+local FlyConnection 
+_G.FlySpeed = 50 
 
 local Window = Rayfield:CreateWindow({
    Name = "Universal Hub",
-   Icon = 0, -- Icon in Topbar. Can use Lucide Icons (string) or Roblox Image (number). 0 to use no icon (default).
+   Icon = 0, 
    LoadingTitle = "loading",
    LoadingSubtitle = "",
-   ShowText = "Rayfield", -- for mobile users to unhide Rayfield, change if you'd like
-   Theme = "Ocean", -- Check https://docs.sirius.menu/rayfield/configuration/themes
-
-   ToggleUIKeybind = "K", -- The keybind to toggle the UI visibility (string like "K" or Enum.KeyCode)
-
+   ShowText = "Rayfield", 
+   Theme = "Ocean", 
+   ToggleUIKeybind = "K", 
    DisableRayfieldPrompts = false,
-   DisableBuildWarnings = false, -- Prevents Rayfield from emitting warnings when the script has a version mismatch with the interface.
-
-   -- ScriptID = "sid_xxxxxxxxxxxx", -- Your Script ID from developer.sirius.menu — enables analytics, managed keys, and script hosting
-
+   DisableBuildWarnings = false, 
    ConfigurationSaving = {
       Enabled = true,
-      FolderName = nil, -- Create a custom folder for your hub/game
+      FolderName = nil, 
       FileName = "Big Hub"
    },
-
    Discord = {
-      Enabled = false, -- Prompt the user to join your Discord server if their executor supports it
-      Invite = "noinvitelink", -- The Discord invite code, do not include Discord.gg/. E.g. Discord.gg/ABCD would be ABCD
-      RememberJoins = true -- Set this to false to make them join the Discord every time they load it up
+      Enabled = false, 
+      Invite = "noinvitelink", 
+      RememberJoins = true 
    },
-
-   KeySystem = false, -- Set this to true to use our key system
-   KeySettings = {
-      Title = "Untitled",
-      Subtitle = "Key System",
-      Note = "No method of obtaining the key is provided", -- Use this to tell the user how to get a key
-      FileName = "Key", -- It is recommended to use something unique, as other scripts using Rayfield may overwrite your key file
-      SaveKey = true, -- The user's key will be saved, but if you change the key, they will be unable to use your script
-      GrabKeyFromSite = false, -- If this is true, set Key below to the RAW site you would like Rayfield to get the key from
-      Key = {"Hello"} -- List of keys that the system will accept, can be RAW file links (pastebin, github, etc.) or simple strings ("hello", "key22")
-   }
+   KeySystem = false, 
 })
 
-local localplayer = Window:CreateTab("Local Player", 4483362458) -- Title, Image
-local Section = localplayer:CreateSection("Local Player")
+-- CREATING THE TAB (Variable is named 'localplayer')
+local localplayer = Window:CreateTab("Local Player", 4483362458) 
+local Section = localplayer:CreateSection("Movement Settings")
 
-local Slider = localplayer:CreateSlider({
+localplayer:CreateSlider({
    Name = "WalkSpeed",
    Range = {0, 1000},
    Increment = 10,
-   Suffix = " Speed", -- Changed "Bananas" to " Speed", but change it back if you like bananas!
-   CurrentValue = 16,  -- 16 is the default Roblox WalkSpeed
+   Suffix = " Speed", 
+   CurrentValue = 16,  
    Flag = "Slider1", 
    Callback = function(Value)
-       -- Ensure the character and humanoid exist before changing speed
        if LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid") then
            LocalPlayer.Character:FindFirstChildOfClass("Humanoid").WalkSpeed = Value
        end
    end,
 })
 
-local Input = localplayer:CreateInput({
+localplayer:CreateInput({
    Name = "WalkSpeed Input",
-   CurrentValue = "16", -- 16 is the default Roblox WalkSpeed
+   CurrentValue = "16", 
    PlaceholderText = "Enter speed (e.g., 50)",
    RemoveTextAfterFocusLost = false,
    Flag = "InputSpeed1",
    Callback = function(Text)
-       -- Convert the text string into a number
        local SpeedValue = tonumber(Text)
-       
-       -- Check if the input is a valid number and the player's humanoid exists
        if SpeedValue and LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid") then
            LocalPlayer.Character:FindFirstChildOfClass("Humanoid").WalkSpeed = SpeedValue
        end
    end,
 })
 
-local Slider = localplayer:CreateSlider({
+localplayer:CreateSlider({
    Name = "JumpPower",
-   Range = {0, 500}, -- JumpPower usually doesn't need to be as high as 1000 (default is 50)
+   Range = {0, 500}, 
    Increment = 5,
    Suffix = " Power",
-   CurrentValue = 50, -- 50 is the default Roblox JumpPower
-   Flag = "Slider2",  -- Changed to Slider2 to avoid overlapping configs with your WalkSpeed slider
+   CurrentValue = 50, 
+   Flag = "Slider2",  
    Callback = function(Value)
-       -- Ensure the character and humanoid exist
        if LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid") then
            local Humanoid = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
-           
-           -- Force Roblox to use JumpPower instead of JumpHeight
            Humanoid.UseJumpPower = true 
-           
-           -- Set the new jump power
            Humanoid.JumpPower = Value
        end
    end,
 })
 
-local Input = localplayer:CreateInput({
+localplayer:CreateInput({
    Name = "JumpPower Input",
-   CurrentValue = "50", -- 50 is the default Roblox JumpPower
+   CurrentValue = "50", 
    PlaceholderText = "Enter jump power (e.g., 100)",
    RemoveTextAfterFocusLost = false,
-   Flag = "InputJump1", -- Unique flag name to prevent config saving conflicts
+   Flag = "InputJump1", 
    Callback = function(Text)
-       -- Convert the text string into a number
        local JumpValue = tonumber(Text)
-       
-       -- Check if the input is a valid number and the player's humanoid exists
        if JumpValue and LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid") then
            local Humanoid = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
-           
-           -- Force Roblox to use JumpPower instead of JumpHeight
            Humanoid.UseJumpPower = true
-           
-           -- Set the new jump power
            Humanoid.JumpPower = JumpValue
        end
    end,
 })
 
-local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
-local LocalPlayer = Players.LocalPlayer
+local Section2 = localplayer:CreateSection("Flight Settings")
 
-local Flying = false
-local FlyConnection 
-
-local Toggle = Tab:CreateToggle({
+-- FIXED: Changed 'Tab:CreateToggle' to 'localplayer:CreateToggle'
+localplayer:CreateToggle({
    Name = "Fly",
    CurrentValue = false,
    Flag = "FlyToggle1",
@@ -173,7 +138,6 @@ local Toggle = Tab:CreateToggle({
                end
                
                local MoveDirection = Humanoid.MoveDirection
-               -- Grabs the current speed from the slider dynamically!
                local CurrentSpeed = _G.FlySpeed or 50 
                
                bg.CFrame = Camera.CFrame
@@ -206,15 +170,14 @@ local Toggle = Tab:CreateToggle({
    end,
 })
 
-local Slider = localplayer:CreateSlider({
+localplayer:CreateSlider({
    Name = "Fly Speed",
    Range = {0, 500},
    Increment = 5,
    Suffix = " Studs",
-   CurrentValue = 50, -- Default flight speed
+   CurrentValue = 50, 
    Flag = "FlySpeedSlider1", 
    Callback = function(Value)
        _G.FlySpeed = Value
    end,
 })
-
