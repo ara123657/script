@@ -3,16 +3,19 @@ local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
 local RunService = game:GetService("RunService")
 
--- Global variables for flying
+-- Flight Variables
 local Flying = false
 local FlyConnection 
 _G.FlySpeed = 50 
 
+-- ESP Variables
+local ESPEnabled = false
+
 local Window = Rayfield:CreateWindow({
-   Name = "Universal Hub",
+   Name = "Universal Hub V2",
    Icon = 0, 
-   LoadingTitle = "loading",
-   LoadingSubtitle = "",
+   LoadingTitle = "Loading Hub...",
+   LoadingSubtitle = "by AI Collaborator",
    ShowText = "Rayfield", 
    Theme = "Ocean", 
    ToggleUIKeybind = "K", 
@@ -21,7 +24,7 @@ local Window = Rayfield:CreateWindow({
    ConfigurationSaving = {
       Enabled = true,
       FolderName = nil, 
-      FileName = "Big Hub"
+      FileName = "UniversalHubConfig"
    },
    Discord = {
       Enabled = false, 
@@ -31,17 +34,19 @@ local Window = Rayfield:CreateWindow({
    KeySystem = false, 
 })
 
--- CREATING THE TAB (Variable is named 'localplayer')
-local localplayer = Window:CreateTab("Local Player", 4483362458) 
-local Section = localplayer:CreateSection("Movement Settings")
+---------------------------------------------------------
+-- TAB 1: MOVEMENT
+---------------------------------------------------------
+local MovementTab = Window:CreateTab("Movement", 4483362458) 
+MovementTab:CreateSection("Speed & Jump")
 
-localplayer:CreateSlider({
+MovementTab:CreateSlider({
    Name = "WalkSpeed",
    Range = {0, 1000},
    Increment = 10,
-   Suffix = " Speed", 
+   Suffix = " Studs", 
    CurrentValue = 16,  
-   Flag = "Slider1", 
+   Flag = "SliderSpeed", 
    Callback = function(Value)
        if LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid") then
            LocalPlayer.Character:FindFirstChildOfClass("Humanoid").WalkSpeed = Value
@@ -49,12 +54,12 @@ localplayer:CreateSlider({
    end,
 })
 
-localplayer:CreateInput({
+MovementTab:CreateInput({
    Name = "WalkSpeed Input",
    CurrentValue = "16", 
-   PlaceholderText = "Enter speed (e.g., 50)",
+   PlaceholderText = "Type precise speed...",
    RemoveTextAfterFocusLost = false,
-   Flag = "InputSpeed1",
+   Flag = "InputSpeed",
    Callback = function(Text)
        local SpeedValue = tonumber(Text)
        if SpeedValue and LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid") then
@@ -63,13 +68,13 @@ localplayer:CreateInput({
    end,
 })
 
-localplayer:CreateSlider({
+MovementTab:CreateSlider({
    Name = "JumpPower",
    Range = {0, 500}, 
    Increment = 5,
    Suffix = " Power",
    CurrentValue = 50, 
-   Flag = "Slider2",  
+   Flag = "SliderJump",  
    Callback = function(Value)
        if LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid") then
            local Humanoid = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
@@ -79,29 +84,12 @@ localplayer:CreateSlider({
    end,
 })
 
-localplayer:CreateInput({
-   Name = "JumpPower Input",
-   CurrentValue = "50", 
-   PlaceholderText = "Enter jump power (e.g., 100)",
-   RemoveTextAfterFocusLost = false,
-   Flag = "InputJump1", 
-   Callback = function(Text)
-       local JumpValue = tonumber(Text)
-       if JumpValue and LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid") then
-           local Humanoid = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
-           Humanoid.UseJumpPower = true
-           Humanoid.JumpPower = JumpValue
-       end
-   end,
-})
+MovementTab:CreateSection("Flight Physics")
 
-local Section2 = localplayer:CreateSection("Flight Settings")
-
--- FIXED: Changed 'Tab:CreateToggle' to 'localplayer:CreateToggle'
-localplayer:CreateToggle({
-   Name = "Fly",
+MovementTab:CreateToggle({
+   Name = "Fly Toggle",
    CurrentValue = false,
-   Flag = "FlyToggle1",
+   Flag = "FlyToggle",
    Callback = function(Value)
        Flying = Value
        
@@ -170,14 +158,128 @@ localplayer:CreateToggle({
    end,
 })
 
-localplayer:CreateSlider({
+MovementTab:CreateSlider({
    Name = "Fly Speed",
    Range = {0, 500},
    Increment = 5,
    Suffix = " Studs",
    CurrentValue = 50, 
-   Flag = "FlySpeedSlider1", 
+   Flag = "SliderFlySpeed", 
    Callback = function(Value)
        _G.FlySpeed = Value
    end,
 })
+
+
+---------------------------------------------------------
+-- TAB 2: TELEPORTS
+---------------------------------------------------------
+local TeleportTab = Window:CreateTab("Teleports", 4483362458)
+TeleportTab:CreateSection("Player Teleportation")
+
+-- Function to safely scan online players
+local function GetPlayerNames()
+   local names = {}
+   for _, p in ipairs(Players:GetPlayers()) do
+       if p ~= LocalPlayer then
+           table.insert(names, p.Name)
+       end
+   end
+   return names
+end
+
+local TPDropdown = TeleportTab:CreateDropdown({
+   Name = "Select Target Player",
+   Options = GetPlayerNames(),
+   CurrentOption = {""},
+   MultipleOptions = false,
+   Flag = "PlayerTPDropdown",
+   Callback = function(SelectedOption)
+       local TargetName = SelectedOption[1]
+       local TargetPlayer = Players:FindFirstChild(TargetName)
+       
+       if TargetPlayer and TargetPlayer.Character and TargetPlayer.Character:FindFirstChild("HumanoidRootPart") then
+           if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+               -- Teleport slightly above them so you don't get stuck in their character geometry
+               LocalPlayer.Character.HumanoidRootPart.CFrame = TargetPlayer.Character.HumanoidRootPart.CFrame * CFrame.new(0, 4, 0)
+           end
+       end
+   end,
+})
+
+-- Refresh button because players constantly join and leave servers
+TeleportTab:CreateButton({
+   Name = "Refresh Player List",
+   Callback = function()
+       TPDropdown:Refresh(GetPlayerNames(), true)
+   end,
+})
+
+
+---------------------------------------------------------
+-- TAB 3: VISUALS (ESP)
+---------------------------------------------------------
+local VisualsTab = Window:CreateTab("Visuals", 4483362458)
+VisualsTab:CreateSection("Target Tracking")
+
+-- Clean native highlight function
+local function ApplyESP(TargetPlayer)
+   if TargetPlayer == LocalPlayer then return end
+   
+   local function BuildHighlight(Character)
+       if not Character then return end
+       Character:WaitForChild("HumanoidRootPart", 5)
+       
+       -- Check if they already have an ESP tag to avoid duplicating
+       if not Character:FindFirstChild("HubESP") then
+           local Highlight = Instance.new("Highlight")
+           Highlight.Name = "HubESP"
+           Highlight.FillColor = Color3.fromRGB(255, 30, 30)   -- Bright Crimson red
+           Highlight.OutlineColor = Color3.fromRGB(255, 255, 255) -- Sharp white border
+           Highlight.FillTransparency = 0.4
+           Highlight.OutlineTransparency = 0
+           Highlight.Adornee = Character
+           Highlight.Parent = Character
+       end
+   end
+
+   if TargetPlayer.Character then BuildHighlight(TargetPlayer.Character) end
+   TargetPlayer.CharacterAdded:Connect(BuildHighlight)
+end
+
+-- Clear function
+local function RemoveESP(TargetPlayer)
+   if TargetPlayer.Character and TargetPlayer.Character:FindFirstChild("HubESP") then
+       TargetPlayer.Character.HubESP:Destroy()
+   end
+end
+
+VisualsTab:CreateToggle({
+   Name = "Player ESP (Chams)",
+   CurrentValue = false,
+   Flag = "ESPToggle",
+   Callback = function(Value)
+       ESPEnabled = Value
+       if ESPEnabled then
+           for _, p in ipairs(Players:GetPlayers()) do
+               ApplyESP(p)
+           end
+       else
+           for _, p in ipairs(Players:GetPlayers()) do
+               RemoveESP(p)
+           end
+       end
+   end,
+})
+
+-- Automatically track players who enter the game mid-session
+Players.PlayerAdded:Connect(function(NewPlayer)
+   if ESPEnabled then
+       ApplyESP(NewPlayer)
+   end
+end)
+
+-- Remove trackers if they leave to avoid ghost resources memory leaks
+Players.PlayerRemoving:Connect(function(LeavingPlayer)
+   RemoveESP(LeavingPlayer)
+end)
