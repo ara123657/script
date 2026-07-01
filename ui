@@ -2,19 +2,26 @@ local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
 local RunService = game:GetService("RunService")
+local Camera = workspace.CurrentCamera
 
--- Flight Variables
+-- Global Configurations
 local Flying = false
 local FlyConnection 
 _G.FlySpeed = 50 
 
--- ESP Variables
+-- Visuals Variables
 local ESPEnabled = false
+local TracersEnabled = false
+_G.ESPColor = Color3.fromRGB(255, 30, 30) -- Default red color
+local TracerLines = {}
+
+-- Teleport Variables
+local SelectedTargetPlayer = ""
 
 local Window = Rayfield:CreateWindow({
-   Name = "Universal Hub V2",
+   Name = "Universal Hub V3",
    Icon = 0, 
-   LoadingTitle = "Loading Hub...",
+   LoadingTitle = "Loading Hub System...",
    LoadingSubtitle = "by AI Collaborator",
    ShowText = "Rayfield", 
    Theme = "Ocean", 
@@ -96,7 +103,6 @@ MovementTab:CreateToggle({
        local Character = LocalPlayer.Character
        local Humanoid = Character and Character:FindFirstChildOfClass("Humanoid")
        local RootPart = Character and Character:FindFirstChild("HumanoidRootPart")
-       local Camera = workspace.CurrentCamera
        
        if not RootPart or not Humanoid then 
            Flying = false
@@ -177,7 +183,6 @@ MovementTab:CreateSlider({
 local TeleportTab = Window:CreateTab("Teleports", 4483362458)
 TeleportTab:CreateSection("Player Teleportation")
 
--- Function to safely scan online players
 local function GetPlayerNames()
    local names = {}
    for _, p in ipairs(Players:GetPlayers()) do
@@ -195,19 +200,30 @@ local TPDropdown = TeleportTab:CreateDropdown({
    MultipleOptions = false,
    Flag = "PlayerTPDropdown",
    Callback = function(SelectedOption)
-       local TargetName = SelectedOption[1]
-       local TargetPlayer = Players:FindFirstChild(TargetName)
-       
-       if TargetPlayer and TargetPlayer.Character and TargetPlayer.Character:FindFirstChild("HumanoidRootPart") then
-           if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
-               -- Teleport slightly above them so you don't get stuck in their character geometry
-               LocalPlayer.Character.HumanoidRootPart.CFrame = TargetPlayer.Character.HumanoidRootPart.CFrame * CFrame.new(0, 4, 0)
+       -- CHANGED: Storing the name into a variable instead of instant teleporting
+       SelectedTargetPlayer = SelectedOption[1]
+   end,
+})
+
+-- NEW: Added a dedicated button to execute the teleportation manually
+TeleportTab:CreateButton({
+   Name = "Teleport to Player",
+   Callback = function()
+       if SelectedTargetPlayer and SelectedTargetPlayer ~= "" then
+           local TargetPlayer = Players:FindFirstChild(SelectedTargetPlayer)
+           if TargetPlayer and TargetPlayer.Character and TargetPlayer.Character:FindFirstChild("HumanoidRootPart") then
+               if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+                   LocalPlayer.Character.HumanoidRootPart.CFrame = TargetPlayer.Character.HumanoidRootPart.CFrame * CFrame.new(0, 4, 0)
+               end
+           else
+               Rayfield:Notify({Title = "Error", Content = "Target character not found!", Duration = 3})
            end
+       else
+           Rayfield:Notify({Title = "Notice", Content = "Please select a player from the dropdown first.", Duration = 3})
        end
    end,
 })
 
--- Refresh button because players constantly join and leave servers
 TeleportTab:CreateButton({
    Name = "Refresh Player List",
    Callback = function()
@@ -217,69 +233,133 @@ TeleportTab:CreateButton({
 
 
 ---------------------------------------------------------
--- TAB 3: VISUALS (ESP)
+-- TAB 3: VISUALS (ESP & TRACERS)
 ---------------------------------------------------------
 local VisualsTab = Window:CreateTab("Visuals", 4483362458)
-VisualsTab:CreateSection("Target Tracking")
+VisualsTab:CreateSection("Customization")
 
--- Clean native highlight function
-local function ApplyESP(TargetPlayer)
+-- NEW: Added Color Picker to change both Highlights & Tracers dynamically
+VisualsTab:CreateColorPicker({
+    Name = "ESP Render Color",
+    Color = Color3.fromRGB(255, 30, 30),
+    Flag = "ESPColorPicker",
+    Callback = function(Value)
+        _G.ESPColor = Value
+        
+        -- Instantly update existing highlight colors without needing a toggle reset
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p.Character and p.Character:FindFirstChild("HubESP") then
+                p.Character.HubESP.FillColor = Value
+            end
+        end
+    end
+})
+
+VisualsTab:CreateSection("Tracking Modes")
+
+-- Native Chams Function
+local function ApplyHighlightESP(TargetPlayer)
    if TargetPlayer == LocalPlayer then return end
-   
    local function BuildHighlight(Character)
        if not Character then return end
        Character:WaitForChild("HumanoidRootPart", 5)
        
-       -- Check if they already have an ESP tag to avoid duplicating
        if not Character:FindFirstChild("HubESP") then
            local Highlight = Instance.new("Highlight")
            Highlight.Name = "HubESP"
-           Highlight.FillColor = Color3.fromRGB(255, 30, 30)   -- Bright Crimson red
-           Highlight.OutlineColor = Color3.fromRGB(255, 255, 255) -- Sharp white border
+           Highlight.FillColor = _G.ESPColor
+           Highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
            Highlight.FillTransparency = 0.4
            Highlight.OutlineTransparency = 0
            Highlight.Adornee = Character
            Highlight.Parent = Character
        end
    end
-
    if TargetPlayer.Character then BuildHighlight(TargetPlayer.Character) end
    TargetPlayer.CharacterAdded:Connect(BuildHighlight)
 end
 
--- Clear function
-local function RemoveESP(TargetPlayer)
+local function RemoveHighlightESP(TargetPlayer)
    if TargetPlayer.Character and TargetPlayer.Character:FindFirstChild("HubESP") then
        TargetPlayer.Character.HubESP:Destroy()
    end
 end
 
 VisualsTab:CreateToggle({
-   Name = "Player ESP (Chams)",
+   Name = "Player Chams (Box Highlight)",
    CurrentValue = false,
-   Flag = "ESPToggle",
+   Flag = "ChamsToggle",
    Callback = function(Value)
        ESPEnabled = Value
        if ESPEnabled then
-           for _, p in ipairs(Players:GetPlayers()) do
-               ApplyESP(p)
-           end
+           for _, p in ipairs(Players:GetPlayers()) do ApplyHighlightESP(p) end
        else
-           for _, p in ipairs(Players:GetPlayers()) do
-               RemoveESP(p)
+           for _, p in ipairs(Players:GetPlayers()) do RemoveHighlightESP(p) end
+       end
+   end,
+})
+
+-- NEW: Tracer Lines Logic using Drawing API
+local function CleanTracer(Player)
+    if TracerLines[Player] then
+        TracerLines[Player].Visible = false
+        TracerLines[Player]:Remove()
+        TracerLines[Player] = nil
+    end
+end
+
+VisualsTab:CreateToggle({
+   Name = "Player Tracers (Lines)",
+   CurrentValue = false,
+   Flag = "TracersToggle",
+   Callback = function(Value)
+       TracersEnabled = Value
+       if not TracersEnabled then
+           for p, _ in pairs(TracerLines) do
+               CleanTracer(p)
            end
        end
    end,
 })
 
--- Automatically track players who enter the game mid-session
-Players.PlayerAdded:Connect(function(NewPlayer)
-   if ESPEnabled then
-       ApplyESP(NewPlayer)
-   end
+-- Update loop handling Tracers position and visibility frame-by-frame
+RunService.RenderStepped:Connect(function()
+    if not TracersEnabled then return end
+    
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer and p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+            local RootPart = p.Character.HumanoidRootPart
+            local ScreenPos, OnScreen = Camera:WorldToViewportPoint(RootPart.Position)
+            
+            if OnScreen then
+                -- Initialize the line object if it doesn't exist for this player
+                if not TracerLines[p] then
+                    local Line = Drawing.new("Line")
+                    Line.Thickness = 1.5
+                    Line.Transparency = 1
+                    TracerLines[p] = Line
+                end
+                
+                local CurrentLine = TracerLines[p]
+                CurrentLine.From = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y) -- Screen Center-Bottom
+                CurrentLine.To = Vector2.new(ScreenPos.X, ScreenPos.Y)
+                CurrentLine.Color = _G.ESPColor
+                CurrentLine.Visible = true
+            else
+                if TracerLines[p] then TracerLines[p].Visible = false end
+            end
+        else
+            if TracerLines[p] then TracerLines[p].Visible = false end
+        end
+    end
 end)
 
--- Remove trackers if they leave to avoid ghost resources memory leaks
+-- Automation Listeners for incoming/outgoing players
+Players.PlayerAdded:Connect(function(NewPlayer)
+   if ESPEnabled then ApplyHighlightESP(NewPlayer) end
+end)
+
 Players.PlayerRemoving:Connect(function(LeavingPlayer)
-   RemoveESP(LeavingPlayer)
+   RemoveHighlightESP(LeavingPlayer)
+   CleanTracer(LeavingPlayer)
 end)
