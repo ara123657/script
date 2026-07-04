@@ -1,365 +1,421 @@
-local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
-local Players = game:GetService("Players")
-local LocalPlayer = Players.LocalPlayer
-local RunService = game:GetService("RunService")
-local Camera = workspace.CurrentCamera
+-- Reorganized LinoriaLib Script with Expanded Fly Speed, Follower, and Health Mods
+local repo = 'https://raw.githubusercontent.com/violin-suzutsuki/LinoriaLib/main/'
 
--- Global Configurations
-local Flying = false
-local FlyConnection 
-_G.FlySpeed = 50 
+local Library = loadstring(game:HttpGet(repo .. 'Library.lua'))()
+local ThemeManager = loadstring(game:HttpGet(repo .. 'addons/ThemeManager.lua'))()
+local SaveManager = loadstring(game:HttpGet(repo .. 'addons/SaveManager.lua'))()
 
--- Visuals Variables
-local ESPEnabled = false
-local TracersEnabled = false
-_G.ESPColor = Color3.fromRGB(255, 30, 30) -- Default red color
-local TracerLines = {}
-
--- Teleport Variables
-local SelectedTargetPlayer = ""
-
-local Window = Rayfield:CreateWindow({
-   Name = "Universal Hub V3",
-   Icon = 0, 
-   LoadingTitle = "Loading Hub System...",
-   LoadingSubtitle = "by AI Collaborator",
-   ShowText = "Rayfield", 
-   Theme = "Ocean", 
-   ToggleUIKeybind = "K", 
-   DisableRayfieldPrompts = false,
-   DisableBuildWarnings = false, 
-   ConfigurationSaving = {
-      Enabled = true,
-      FolderName = nil, 
-      FileName = "UniversalHubConfig"
-   },
-   Discord = {
-      Enabled = false, 
-      Invite = "noinvitelink", 
-      RememberJoins = true 
-   },
-   KeySystem = false, 
+local Window = Library:CreateWindow({
+    Title = 'Atomic Hub v1.0.5 (beta)',
+    Center = true,
+    AutoShow = true,
+    TabPadding = 8,
+    MenuFadeTime = 0.2
 })
 
----------------------------------------------------------
--- TAB 1: MOVEMENT
----------------------------------------------------------
-local MovementTab = Window:CreateTab("Movement", 4483362458) 
-MovementTab:CreateSection("Speed & Jump")
+local Tabs = {
+    Combat = Window:AddTab('Combat'),
+    Teleport = Window:AddTab('Teleport'),
+    Visuals = Window:AddTab('Visual'),
+    TestTab = Window:AddTab('Console'),
+    ['UI Settings'] = Window:AddTab('UI Settings'),
+}
 
-MovementTab:CreateSlider({
-   Name = "WalkSpeed",
-   Range = {0, 1000},
-   Increment = 10,
-   Suffix = " Studs", 
-   CurrentValue = 16,  
-   Flag = "SliderSpeed", 
-   Callback = function(Value)
-       if LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid") then
-           LocalPlayer.Character:FindFirstChildOfClass("Humanoid").WalkSpeed = Value
-       end
-   end,
+-- ==========================================
+-- COMBAT TAB - LOCAL PLAYER SECTION (LEFT)
+-- ==========================================
+local LocalPlayerSection = Tabs.Combat:AddLeftGroupbox('Local Player')
+
+LocalPlayerSection:AddSlider('WalkSpeedSlider', { Text = 'WalkSpeed', Default = 16, Min = 16, Max = 300, Rounding = 0 })
+LocalPlayerSection:AddSlider('JumpPowerSlider', { Text = 'JumpPower', Default = 50, Min = 50, Max = 300, Rounding = 0 })
+LocalPlayerSection:AddSlider('GravitySlider', { Text = 'Gravity', Default = 196.2, Min = 0, Max = 500, Rounding = 1 })
+LocalPlayerSection:AddToggle('InfiniteJump', { Text = 'Infinite Jump', Default = false })
+LocalPlayerSection:AddToggle('NoclipEnabled', { Text = 'Noclip', Default = false })
+LocalPlayerSection:AddToggle('FlyEnabled', { Text = 'Fly', Default = false })
+LocalPlayerSection:AddSlider('FlySpeed', { Text = 'Fly Speed', Default = 50, Min = 10, Max = 1000, Rounding = 0 })
+LocalPlayerSection:AddToggle('Fullbright', { Text = 'Fullbright', Default = false })
+
+LocalPlayerSection:AddDivider()
+LocalPlayerSection:AddDropdown('FlingTargetDropdown', { SpecialType = 'Player', Text = 'Fling Target' })
+LocalPlayerSection:AddToggle('FlingTargetEnabled', { Text = 'Fling Target Player', Default = false })
+
+-- ==========================================
+-- COMBAT TAB - FOLLOWER SECTION (LEFT)
+-- ==========================================
+local FollowerSection = Tabs.Combat:AddLeftGroupbox('Follower')
+FollowerSection:AddDropdown('TargetPlayer', { SpecialType = 'Player', Text = 'Select Target' })
+FollowerSection:AddToggle('FollowEnabled', { Text = 'Enable Follow', Default = false })
+
+-- ==========================================
+-- COMBAT TAB - COMBAT SECTION (RIGHT)
+-- ==========================================
+local CombatSection = Tabs.Combat:AddRightGroupbox('Combat')
+CombatSection:AddToggle('AimbotEnabled', { Text = 'Enable Aimbot', Default = false })
+CombatSection:AddDropdown('AimPart', { Values = { 'Head', 'HumanoidRootPart' }, Default = 1, Text = 'Target Bone' })
+CombatSection:AddSlider('AimSmoothing', { Text = 'Aim Smoothing', Default = 1, Min = 1, Max = 10, Rounding = 1 })
+
+-- ==========================================
+-- COMBAT TAB - HEALTH SECTION (RIGHT)
+-- ==========================================
+local HealthSection = Tabs.Combat:AddRightGroupbox('Health Modifications')
+HealthSection:AddToggle('GodmodeEnabled', { Text = 'Enable Godmode', Default = false })
+HealthSection:AddToggle('RegenEnabled', { Text = 'Enable Custom Regen', Default = false })
+HealthSection:AddSlider('RegenAmount', { Text = 'Heal Amount / Sec', Default = 10, Min = 1, Max = 500, Rounding = 0 })
+
+-- ==========================================
+-- TELEPORT TAB
+-- ==========================================
+local PlayerTPSection = Tabs.Teleport:AddLeftGroupbox('Teleport to Player')
+
+PlayerTPSection:AddDropdown('TPTargetDropdown', {
+    SpecialType = 'Player',
+    Text = 'Select Player Menu',
+    Tooltip = 'Slide/scroll to find a player to teleport to'
 })
 
-MovementTab:CreateInput({
-   Name = "WalkSpeed Input",
-   CurrentValue = "16", 
-   PlaceholderText = "Type precise speed...",
-   RemoveTextAfterFocusLost = false,
-   Flag = "InputSpeed",
-   Callback = function(Text)
-       local SpeedValue = tonumber(Text)
-       if SpeedValue and LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid") then
-           LocalPlayer.Character:FindFirstChildOfClass("Humanoid").WalkSpeed = SpeedValue
-       end
-   end,
-})
-
-MovementTab:CreateSlider({
-   Name = "JumpPower",
-   Range = {0, 500}, 
-   Increment = 5,
-   Suffix = " Power",
-   CurrentValue = 50, 
-   Flag = "SliderJump",  
-   Callback = function(Value)
-       if LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid") then
-           local Humanoid = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
-           Humanoid.UseJumpPower = true 
-           Humanoid.JumpPower = Value
-       end
-   end,
-})
-
-MovementTab:CreateSection("Flight Physics")
-
-MovementTab:CreateToggle({
-   Name = "Fly Toggle",
-   CurrentValue = false,
-   Flag = "FlyToggle",
-   Callback = function(Value)
-       Flying = Value
-       
-       local Character = LocalPlayer.Character
-       local Humanoid = Character and Character:FindFirstChildOfClass("Humanoid")
-       local RootPart = Character and Character:FindFirstChild("HumanoidRootPart")
-       
-       if not RootPart or not Humanoid then 
-           Flying = false
-           return 
-       end
-
-       if Flying then
-           local bv = Instance.new("BodyVelocity")
-           bv.Name = "FlyVelocity"
-           bv.MaxForce = Vector3.new(9e9, 9e9, 9e9)
-           bv.Velocity = Vector3.new(0, 0, 0)
-           bv.Parent = RootPart
-
-           local bg = Instance.new("BodyGyro")
-           bg.Name = "FlyGyro"
-           bg.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
-           bg.P = 9e4
-           bg.CFrame = RootPart.CFrame
-           bg.Parent = RootPart
-
-           Humanoid.PlatformStand = true
-
-           FlyConnection = RunService.RenderStepped:Connect(function()
-               if not Flying or not RootPart:FindFirstChild("FlyVelocity") then
-                   if FlyConnection then FlyConnection:Disconnect() end
-                   return
-               end
-               
-               local MoveDirection = Humanoid.MoveDirection
-               local CurrentSpeed = _G.FlySpeed or 50 
-               
-               bg.CFrame = Camera.CFrame
-
-               if MoveDirection.Magnitude > 0 then
-                   bv.Velocity = Camera.CFrame:VectorToWorldSpace(Vector3.new(
-                       MoveDirection.X * CurrentSpeed, 
-                       0, 
-                       MoveDirection.Z * CurrentSpeed
-                   ))
-                   
-                   if MoveDirection.Z < 0 then
-                       bv.Velocity = Camera.CFrame.LookVector * CurrentSpeed
-                   elseif MoveDirection.Z > 0 then
-                       bv.Velocity = Camera.CFrame.LookVector * -CurrentSpeed
-                   end
-               else
-                   bv.Velocity = Vector3.new(0, 0, 0)
-               end
-           end)
-       else
-           if FlyConnection then FlyConnection:Disconnect() end
-           if Humanoid then Humanoid.PlatformStand = false end
-           
-           local bv = RootPart:FindFirstChild("FlyVelocity")
-           local bg = RootPart:FindFirstChild("FlyGyro")
-           if bv then bv:Destroy() end
-           if bg then bg:Destroy() end
-       end
-   end,
-})
-
-MovementTab:CreateSlider({
-   Name = "Fly Speed",
-   Range = {0, 500},
-   Increment = 5,
-   Suffix = " Studs",
-   CurrentValue = 50, 
-   Flag = "SliderFlySpeed", 
-   Callback = function(Value)
-       _G.FlySpeed = Value
-   end,
-})
-
-
----------------------------------------------------------
--- TAB 2: TELEPORTS
----------------------------------------------------------
-local TeleportTab = Window:CreateTab("Teleports", 4483362458)
-TeleportTab:CreateSection("Player Teleportation")
-
-local function GetPlayerNames()
-   local names = {}
-   for _, p in ipairs(Players:GetPlayers()) do
-       if p ~= LocalPlayer then
-           table.insert(names, p.Name)
-       end
-   end
-   return names
-end
-
-local TPDropdown = TeleportTab:CreateDropdown({
-   Name = "Select Target Player",
-   Options = GetPlayerNames(),
-   CurrentOption = {""},
-   MultipleOptions = false,
-   Flag = "PlayerTPDropdown",
-   Callback = function(SelectedOption)
-       -- CHANGED: Storing the name into a variable instead of instant teleporting
-       SelectedTargetPlayer = SelectedOption[1]
-   end,
-})
-
--- NEW: Added a dedicated button to execute the teleportation manually
-TeleportTab:CreateButton({
-   Name = "Teleport to Player",
-   Callback = function()
-       if SelectedTargetPlayer and SelectedTargetPlayer ~= "" then
-           local TargetPlayer = Players:FindFirstChild(SelectedTargetPlayer)
-           if TargetPlayer and TargetPlayer.Character and TargetPlayer.Character:FindFirstChild("HumanoidRootPart") then
-               if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
-                   LocalPlayer.Character.HumanoidRootPart.CFrame = TargetPlayer.Character.HumanoidRootPart.CFrame * CFrame.new(0, 4, 0)
-               end
-           else
-               Rayfield:Notify({Title = "Error", Content = "Target character not found!", Duration = 3})
-           end
-       else
-           Rayfield:Notify({Title = "Notice", Content = "Please select a player from the dropdown first.", Duration = 3})
-       end
-   end,
-})
-
-TeleportTab:CreateButton({
-   Name = "Refresh Player List",
-   Callback = function()
-       TPDropdown:Refresh(GetPlayerNames(), true)
-   end,
-})
-
-
----------------------------------------------------------
--- TAB 3: VISUALS (ESP & TRACERS)
----------------------------------------------------------
-local VisualsTab = Window:CreateTab("Visuals", 4483362458)
-VisualsTab:CreateSection("Customization")
-
--- NEW: Added Color Picker to change both Highlights & Tracers dynamically
-VisualsTab:CreateColorPicker({
-    Name = "ESP Render Color",
-    Color = Color3.fromRGB(255, 30, 30),
-    Flag = "ESPColorPicker",
-    Callback = function(Value)
-        _G.ESPColor = Value
+PlayerTPSection:AddButton({
+    Text = 'Teleport to Selected Player',
+    Func = function()
+        local targetName = Options.TPTargetDropdown.Value
+        local targetPlayer = game:GetService("Players"):FindFirstChild(targetName)
+        local localPlayer = game:GetService("Players").LocalPlayer
         
-        -- Instantly update existing highlight colors without needing a toggle reset
-        for _, p in ipairs(Players:GetPlayers()) do
-            if p.Character and p.Character:FindFirstChild("HubESP") then
-                p.Character.HubESP.FillColor = Value
+        if targetPlayer and targetPlayer.Character and targetPlayer.Character:FindFirstChild("HumanoidRootPart") then
+            if localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart") then
+                localPlayer.Character.HumanoidRootPart.CFrame = targetPlayer.Character.HumanoidRootPart.CFrame
             end
         end
     end
 })
 
-VisualsTab:CreateSection("Tracking Modes")
+local CoordTPSection = Tabs.Teleport:AddRightGroupbox('Teleport to Coordinates')
 
--- Native Chams Function
-local function ApplyHighlightESP(TargetPlayer)
-   if TargetPlayer == LocalPlayer then return end
-   local function BuildHighlight(Character)
-       if not Character then return end
-       Character:WaitForChild("HumanoidRootPart", 5)
-       
-       if not Character:FindFirstChild("HubESP") then
-           local Highlight = Instance.new("Highlight")
-           Highlight.Name = "HubESP"
-           Highlight.FillColor = _G.ESPColor
-           Highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
-           Highlight.FillTransparency = 0.4
-           Highlight.OutlineTransparency = 0
-           Highlight.Adornee = Character
-           Highlight.Parent = Character
-       end
-   end
-   if TargetPlayer.Character then BuildHighlight(TargetPlayer.Character) end
-   TargetPlayer.CharacterAdded:Connect(BuildHighlight)
-end
+local MyCoordsLabel = CoordTPSection:AddLabel('Your Position: X: 0 | Y: 0 | Z: 0')
+CoordTPSection:AddDivider()
 
-local function RemoveHighlightESP(TargetPlayer)
-   if TargetPlayer.Character and TargetPlayer.Character:FindFirstChild("HubESP") then
-       TargetPlayer.Character.HubESP:Destroy()
-   end
-end
+CoordTPSection:AddInput('CoordX', { Default = '0', Numeric = true, Finished = false, Text = 'X Coordinate' })
+CoordTPSection:AddInput('CoordY', { Default = '0', Numeric = true, Finished = false, Text = 'Y Coordinate' })
+CoordTPSection:AddInput('CoordZ', { Default = '0', Numeric = true, Finished = false, Text = 'Z Coordinate' })
 
-VisualsTab:CreateToggle({
-   Name = "Player Chams (Box Highlight)",
-   CurrentValue = false,
-   Flag = "ChamsToggle",
-   Callback = function(Value)
-       ESPEnabled = Value
-       if ESPEnabled then
-           for _, p in ipairs(Players:GetPlayers()) do ApplyHighlightESP(p) end
-       else
-           for _, p in ipairs(Players:GetPlayers()) do RemoveHighlightESP(p) end
-       end
-   end,
-})
-
--- NEW: Tracer Lines Logic using Drawing API
-local function CleanTracer(Player)
-    if TracerLines[Player] then
-        TracerLines[Player].Visible = false
-        TracerLines[Player]:Remove()
-        TracerLines[Player] = nil
+CoordTPSection:AddButton({
+    Text = 'Teleport to Vector3',
+    Func = function()
+        local localPlayer = game:GetService("Players").LocalPlayer
+        local x = tonumber(Options.CoordX.Value) or 0
+        local y = tonumber(Options.CoordY.Value) or 0
+        local z = tonumber(Options.CoordZ.Value) or 0
+        
+        if localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart") then
+            localPlayer.Character.HumanoidRootPart.CFrame = CFrame.new(x, y, z)
+        end
     end
-end
-
-VisualsTab:CreateToggle({
-   Name = "Player Tracers (Lines)",
-   CurrentValue = false,
-   Flag = "TracersToggle",
-   Callback = function(Value)
-       TracersEnabled = Value
-       if not TracersEnabled then
-           for p, _ in pairs(TracerLines) do
-               CleanTracer(p)
-           end
-       end
-   end,
 })
 
--- Update loop handling Tracers position and visibility frame-by-frame
-RunService.RenderStepped:Connect(function()
-    if not TracersEnabled then return end
-    
-    for _, p in ipairs(Players:GetPlayers()) do
-        if p ~= LocalPlayer and p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
-            local RootPart = p.Character.HumanoidRootPart
-            local ScreenPos, OnScreen = Camera:WorldToViewportPoint(RootPart.Position)
+-- ==========================================
+-- VISUALS TAB
+-- ==========================================
+local VisualsGroupBox = Tabs.Visuals:AddLeftGroupbox('Visuals')
+VisualsGroupBox:AddToggle('ESPEnabled', { Text = 'Enable Box ESP', Default = false })
+VisualsGroupBox:AddToggle('ESPLines', { Text = 'Enable Lines (Tracers)', Default = false })
+VisualsGroupBox:AddToggle('ESPNames', { Text = 'Enable Names', Default = false })
+VisualsGroupBox:AddToggle('ESPHealth', { Text = 'Enable Health Display', Default = false })
+VisualsGroupBox:AddSlider('ESPBoxScale', { Text = 'Box Scale Size', Default = 1, Min = 0.5, Max = 5, Rounding = 1 })
+VisualsGroupBox:AddLabel('ESP Color'):AddColorPicker('ESPColor', { Default = Color3.new(1, 0, 0), Title = 'ESP Elements Color' })
+
+-- ==========================================
+-- TEST TAB
+-- ==========================================
+local TestSection = Tabs.TestTab:AddLeftGroupbox("Print Message")
+
+TestSection:AddInput("Message", {
+    Default = "",
+    Numeric = false,
+    Finished = true,
+    Text = "Message",
+
+    Callback = function(Value)
+        print(Value)
+    end
+})
+
+-- ==========================================
+-- SETTINGS & THEME
+-- ==========================================
+local MenuGroup = Tabs['UI Settings']:AddLeftGroupbox('Menu')
+MenuGroup:AddButton('Unload', function() Library:Unload() end)
+MenuGroup:AddLabel('Menu bind'):AddKeyPicker('MenuKeybind', { Default = 'End', NoUI = true, Text = 'Menu keybind' })
+
+Library.ToggleKeybind = Options.MenuKeybind
+
+ThemeManager:SetLibrary(Library)
+SaveManager:SetLibrary(Library)
+SaveManager:IgnoreThemeSettings()
+SaveManager:SetIgnoreIndexes({ 'MenuKeybind' })
+
+ThemeManager:SetFolder('RivalsHub')
+SaveManager:SetFolder('RivalsHub/game')
+
+SaveManager:BuildConfigSection(Tabs['UI Settings'])
+ThemeManager:ApplyToTab(Tabs['UI Settings'])
+SaveManager:LoadAutoloadConfig()
+
+-- ==========================================
+-- BACKEND LOGIC INTERACTION
+-- ==========================================
+local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
+local Lighting = game:GetService("Lighting")
+local UserInputService = game:GetService("UserInputService")
+local LocalPlayer = Players.LocalPlayer
+local Camera = game:GetService("Workspace").CurrentCamera
+local Mouse = LocalPlayer:GetMouse()
+
+local ESPObjects = {}
+local FlyBodyVelocity = nil
+local FlyBodyGyro = nil
+
+local OrigAmbient = Lighting.Ambient
+local OrigOutdoorAmbient = Lighting.OutdoorAmbient
+local OrigBrightness = Lighting.Brightness
+
+Library:OnUnload(function()
+    for _, elements in pairs(ESPObjects) do 
+        if elements.Box then elements.Box:Remove() end
+        if elements.Line then elements.Line:Remove() end
+        if elements.Name then elements.Name:Remove() end
+        if elements.Health then elements.Health:Remove() end
+    end
+    table.clear(ESPObjects)
+    if FlyBodyVelocity then FlyBodyVelocity:Destroy() end
+    if FlyBodyGyro then FlyBodyGyro:Destroy() end
+    workspace.Gravity = 196.2
+    Lighting.Ambient = OrigAmbient
+    Lighting.OutdoorAmbient = OrigOutdoorAmbient
+    Lighting.Brightness = OrigBrightness
+    Library.Unloaded = true
+end)
+
+UserInputService.JumpRequest:Connect(function()
+    if Toggles.InfiniteJump and Toggles.InfiniteJump.Value then
+        local character = LocalPlayer.Character
+        if character and character:FindFirstChildOfClass("Humanoid") then
+            character:FindFirstChildOfClass("Humanoid"):ChangeState("Jumping")
+        end
+    end
+end)
+
+local LoopConnection
+LoopConnection = RunService.RenderStepped:Connect(function(dt)
+    if Library.Unloaded then
+        LoopConnection:Disconnect()
+        return
+    end
+
+    local Character = LocalPlayer.Character
+    local Humanoid = Character and Character:FindFirstChildOfClass("Humanoid")
+    local RootPart = Character and Character:FindFirstChild("HumanoidRootPart")
+
+    -- Real-time coordinate updating logic
+    if RootPart then
+        local pos = RootPart.Position
+        MyCoordsLabel:SetText(string.format("Your Position: X: %.1f | Y: %.1f | Z: %.1f", pos.X, pos.Y, pos.Z))
+    else
+        MyCoordsLabel:SetText("Your Position: Character Not Found")
+    end
+
+    -- Player Follower Logic
+    if Toggles.FollowEnabled and Toggles.FollowEnabled.Value and RootPart then
+        local targetName = Options.TargetPlayer.Value
+        local targetPlayer = Players:FindFirstChild(targetName)
+        
+        if targetPlayer and targetPlayer.Character and targetPlayer.Character:FindFirstChild('HumanoidRootPart') then
+            local targetRoot = targetPlayer.Character.HumanoidRootPart
+            local offset = targetRoot.CFrame.LookVector * -3
+            local targetCFrame = targetRoot.CFrame + offset
             
-            if OnScreen then
-                -- Initialize the line object if it doesn't exist for this player
-                if not TracerLines[p] then
-                    local Line = Drawing.new("Line")
-                    Line.Thickness = 1.5
-                    Line.Transparency = 1
-                    TracerLines[p] = Line
-                end
+            RootPart.CFrame = targetCFrame
+        end
+    end
+
+    -- Health Modifications Logic
+    if Humanoid then
+        if Toggles.GodmodeEnabled and Toggles.GodmodeEnabled.Value then
+            Humanoid.MaxHealth = math.huge
+            Humanoid.Health = math.huge
+        else
+            -- Reset MaxHealth if Godmode is turned off (avoids permanent local infinite health state breakdown)
+            if Humanoid.MaxHealth == math.huge then
+                Humanoid.MaxHealth = 100
+            end
+            
+            -- Custom Regen Per Second execution
+            if Toggles.RegenEnabled and Toggles.RegenEnabled.Value then
+                Humanoid.Health = math.min(Humanoid.MaxHealth, Humanoid.Health + (Options.RegenAmount.Value * dt))
+            end
+        end
+    end
+
+    if Humanoid then
+        Humanoid.WalkSpeed = Options.WalkSpeedSlider.Value
+        if Humanoid.UseJumpPower then
+            Humanoid.JumpPower = Options.JumpPowerSlider.Value
+        else
+            Humanoid.JumpHeight = Options.JumpPowerSlider.Value
+        end
+    end
+    workspace.Gravity = Options.GravitySlider.Value
+
+    if Toggles.NoclipEnabled and Toggles.NoclipEnabled.Value and Character then
+        for _, part in pairs(Character:GetChildren()) do
+            if part:IsA("BasePart") then
+                part.CanCollide = false
+            end
+        end
+    end
+
+    if Toggles.FlyEnabled and Toggles.FlyEnabled.Value and RootPart then
+        if not FlyBodyVelocity then
+            FlyBodyVelocity = Instance.new("BodyVelocity", RootPart)
+            FlyBodyVelocity.MaxForce = Vector3.new(1e4, 1e4, 1e4)
+            FlyBodyGyro = Instance.new("BodyGyro", RootPart)
+            FlyBodyGyro.MaxTorque = Vector3.new(1e4, 1e4, 1e4)
+        end
+        FlyBodyGyro.CFrame = Camera.CFrame
+        
+        local moveDirection = Vector3.new(0,0,0)
+        if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveDirection = moveDirection + Camera.CFrame.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveDirection = moveDirection - Camera.CFrame.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveDirection = moveDirection - Camera.CFrame.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveDirection = moveDirection + Camera.CFrame.RightVector end
+        
+        FlyBodyVelocity.Velocity = moveDirection.Unit * Options.FlySpeed.Value
+        if moveDirection.Magnitude == 0 then FlyBodyVelocity.Velocity = Vector3.new(0,0,0) end
+    else
+        if FlyBodyVelocity then FlyBodyVelocity:Destroy(); FlyBodyVelocity = nil end
+        if FlyBodyGyro then FlyBodyGyro:Destroy(); FlyBodyGyro = nil end
+    end
+
+    if Toggles.FlingTargetEnabled and Toggles.FlingTargetEnabled.Value and RootPart then
+        local targetPlayer = Players:FindFirstChild(Options.FlingTargetDropdown.Value)
+        if targetPlayer and targetPlayer.Character and targetPlayer.Character:FindFirstChild("HumanoidRootPart") then
+            local targetRoot = targetPlayer.Character.HumanoidRootPart
+            RootPart.Velocity = Vector3.new(999999, 999999, 999999)
+            RootPart.RotVelocity = Vector3.new(999999, 999999, 999999)
+            RootPart.CFrame = targetRoot.CFrame * CFrame.new(math.random(-1, 1), 0, math.random(-1, 1))
+        end
+    end
+
+    if Toggles.Fullbright and Toggles.Fullbright.Value then
+        Lighting.Ambient = Color3.fromRGB(255, 255, 255)
+        Lighting.OutdoorAmbient = Color3.fromRGB(255, 255, 255)
+        Lighting.Brightness = 2
+    else
+        Lighting.Ambient = OrigAmbient
+        Lighting.OutdoorAmbient = OrigOutdoorAmbient
+        Lighting.Brightness = OrigBrightness
+    end
+
+    if Toggles.AimbotEnabled and Toggles.AimbotEnabled.Value then
+        local ClosestPlayer = nil
+        local ShortestDistance = math.huge
+        local TargetBone = (Options.AimPart and Options.AimPart.Value) or 'Head'
+        
+        for _, Player in pairs(Players:GetPlayers()) do
+            if Player ~= LocalPlayer and Player.Character and Player.Character:FindFirstChild(TargetBone) then
+                local TargetPart = Player.Character[TargetBone]
+                local Vector, OnScreen = Camera:WorldToViewportPoint(TargetPart.Position)
                 
-                local CurrentLine = TracerLines[p]
-                CurrentLine.From = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y) -- Screen Center-Bottom
-                CurrentLine.To = Vector2.new(ScreenPos.X, ScreenPos.Y)
-                CurrentLine.Color = _G.ESPColor
-                CurrentLine.Visible = true
+                if OnScreen then
+                    local Distance = (Vector2.new(Mouse.X, Mouse.Y) - Vector2.new(Vector.X, Vector.Y)).Magnitude
+                    if Distance < ShortestDistance then
+                        ShortestDistance = Distance
+                        ClosestPlayer = TargetPart
+                    end
+                end
+            end
+        end
+        
+        if ClosestPlayer then
+            local Smoothing = (Options.AimSmoothing and Options.AimSmoothing.Value) or 1
+            local Goal = CFrame.new(Camera.CFrame.Position, ClosestPlayer.Position)
+            Camera.CFrame = Camera.CFrame:Lerp(Goal, 1 / (Smoothing * 10))
+        end
+    end
+
+    -- Extended Visuals Execution
+    local BoxEnabled = Toggles.ESPEnabled and Toggles.ESPEnabled.Value
+    local LinesEnabled = Toggles.ESPLines and Toggles.ESPLines.Value
+    local NamesEnabled = Toggles.ESPNames and Toggles.ESPNames.Value
+    local HealthEnabled = Toggles.ESPHealth and Toggles.ESPHealth.Value
+    local CurrentColor = (Options.ESPColor and Options.ESPColor.Value) or Color3.new(1, 0, 0)
+    local ScaleFactor = (Options.ESPBoxScale and Options.ESPBoxScale.Value) or 1
+
+    for _, Player in pairs(Players:GetPlayers()) do
+        if Player ~= LocalPlayer and Player.Character and Player.Character:FindFirstChild("HumanoidRootPart") then
+            if not ESPObjects[Player.Name] then
+                ESPObjects[Player.Name] = {
+                    Box = Drawing.new("Square"),
+                    Line = Drawing.new("Line"),
+                    Name = Drawing.new("Text"),
+                    Health = Drawing.new("Text")
+                }
+                ESPObjects[Player.Name].Box.Filled = false
+                ESPObjects[Player.Name].Box.Thickness = 2
+                ESPObjects[Player.Name].Line.Thickness = 1
+                ESPObjects[Player.Name].Name.Size = 14
+                ESPObjects[Player.Name].Name.Center = true
+                ESPObjects[Player.Name].Name.Outline = true
+                ESPObjects[Player.Name].Health.Size = 14
+                ESPObjects[Player.Name].Health.Center = true
+                ESPObjects[Player.Name].Health.Outline = true
+            end
+            
+            local TargetRoot = Player.Character.HumanoidRootPart
+            local TargetHumanoid = Player.Character:FindFirstChildOfClass("Humanoid")
+            local Vector, OnScreen = Camera:WorldToViewportPoint(TargetRoot.Position)
+            
+            local elements = ESPObjects[Player.Name]
+            if OnScreen then
+                local Width = 50 * ScaleFactor
+                local Height = 100 * ScaleFactor
+
+                elements.Box.Color = CurrentColor
+                elements.Box.Size = Vector2.new(Width, Height)
+                elements.Box.Position = Vector2.new(Vector.X - (Width / 2), Vector.Y - (Height / 2))
+                elements.Box.Visible = BoxEnabled
+
+                elements.Line.Color = CurrentColor
+                elements.Line.From = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y)
+                elements.Line.To = Vector2.new(Vector.X, Vector.Y)
+                elements.Line.Visible = LinesEnabled
+
+                elements.Name.Color = Color3.new(1, 1, 1)
+                elements.Name.Text = Player.Name
+                elements.Name.Position = Vector2.new(Vector.X, Vector.Y - (Height / 2) - 15)
+                elements.Name.Visible = NamesEnabled
+
+                if TargetHumanoid then
+                    elements.Health.Color = Color3.new(0, 1, 0)
+                    elements.Health.Text = math.floor(TargetHumanoid.Health) .. "/" .. math.floor(TargetHumanoid.MaxHealth)
+                    elements.Health.Position = Vector2.new(Vector.X, Vector.Y + (Height / 2) + 5)
+                    elements.Health.Visible = HealthEnabled
+                else
+                    elements.Health.Visible = false
+                end
             else
-                if TracerLines[p] then TracerLines[p].Visible = false end
+                elements.Box.Visible = false
+                elements.Line.Visible = false
+                elements.Name.Visible = false
+                elements.Health.Visible = false
             end
         else
-            if TracerLines[p] then TracerLines[p].Visible = false end
+            if ESPObjects[Player.Name] then
+                ESPObjects[Player.Name].Box.Visible = false
+                ESPObjects[Player.Name].Line.Visible = false
+                ESPObjects[Player.Name].Name.Visible = false
+                ESPObjects[Player.Name].Health.Visible = false
+            end
         end
     end
-end)
 
--- Automation Listeners for incoming/outgoing players
-Players.PlayerAdded:Connect(function(NewPlayer)
-   if ESPEnabled then ApplyHighlightESP(NewPlayer) end
-end)
-
-Players.PlayerRemoving:Connect(function(LeavingPlayer)
-   RemoveHighlightESP(LeavingPlayer)
-   CleanTracer(LeavingPlayer)
 end)
