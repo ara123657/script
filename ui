@@ -173,6 +173,7 @@ local Mouse = LocalPlayer:GetMouse()
 local ESPObjects = {}
 local FlyBodyVelocity = nil
 local FlyBodyGyro = nil
+local flyLoopConnection = nil
 
 local OrigAmbient = Lighting.Ambient
 local OrigOutdoorAmbient = Lighting.OutdoorAmbient
@@ -188,6 +189,7 @@ Library:OnUnload(function()
     table.clear(ESPObjects)
     if FlyBodyVelocity then FlyBodyVelocity:Destroy() end
     if FlyBodyGyro then FlyBodyGyro:Destroy() end
+    if flyLoopConnection then flyLoopConnection:Disconnect() end
     workspace.Gravity = 196.2
     Lighting.Ambient = OrigAmbient
     Lighting.OutdoorAmbient = OrigOutdoorAmbient
@@ -243,12 +245,10 @@ LoopConnection = RunService.RenderStepped:Connect(function(dt)
             Humanoid.MaxHealth = math.huge
             Humanoid.Health = math.huge
         else
-            -- Reset MaxHealth if Godmode is turned off (avoids permanent local infinite health state breakdown)
             if Humanoid.MaxHealth == math.huge then
                 Humanoid.MaxHealth = 100
             end
             
-            -- Custom Regen Per Second execution
             if Toggles.RegenEnabled and Toggles.RegenEnabled.Value then
                 Humanoid.Health = math.min(Humanoid.MaxHealth, Humanoid.Health + (Options.RegenAmount.Value * dt))
             end
@@ -273,26 +273,79 @@ LoopConnection = RunService.RenderStepped:Connect(function(dt)
         end
     end
 
+    -- ===== REPLACED FLY LOGIC (SMOOTH, NO FLING) =====
     if Toggles.FlyEnabled and Toggles.FlyEnabled.Value and RootPart then
+        -- Create fly bodies if not existing
         if not FlyBodyVelocity then
-            FlyBodyVelocity = Instance.new("BodyVelocity", RootPart)
-            FlyBodyVelocity.MaxForce = Vector3.new(1e4, 1e4, 1e4)
-            FlyBodyGyro = Instance.new("BodyGyro", RootPart)
-            FlyBodyGyro.MaxTorque = Vector3.new(1e4, 1e4, 1e4)
+            FlyBodyVelocity = Instance.new("BodyVelocity")
+            FlyBodyVelocity.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+            FlyBodyVelocity.P = 1e5
+            FlyBodyVelocity.Parent = RootPart
+
+            FlyBodyGyro = Instance.new("BodyGyro")
+            FlyBodyGyro.MaxTorque = Vector3.new(1e5, 1e5, 1e5)
+            FlyBodyGyro.P = 1e5
+            FlyBodyGyro.Parent = RootPart
+
+            -- Set PlatformStand to prevent falling
+            if Humanoid then
+                Humanoid.PlatformStand = true
+            end
         end
-        FlyBodyGyro.CFrame = Camera.CFrame
-        
-        local moveDirection = Vector3.new(0,0,0)
-        if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveDirection = moveDirection + Camera.CFrame.LookVector end
-        if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveDirection = moveDirection - Camera.CFrame.LookVector end
-        if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveDirection = moveDirection - Camera.CFrame.RightVector end
-        if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveDirection = moveDirection + Camera.CFrame.RightVector end
-        
-        FlyBodyVelocity.Velocity = moveDirection.Unit * Options.FlySpeed.Value
-        if moveDirection.Magnitude == 0 then FlyBodyVelocity.Velocity = Vector3.new(0,0,0) end
+
+        -- Update velocity in a separate loop (once per frame) – but we can do it inside this render loop
+        -- However, to avoid lag, we'll use a separate connection that runs every heartbeat.
+        -- We'll handle that below in a separate spawn, but for immediate response we can update here.
+        -- But we need to also handle key input smoothly. Let's use a continuous loop outside.
+
+        -- We'll start a dedicated fly loop if not already running.
+        if not flyLoopConnection then
+            flyLoopConnection = RunService.Heartbeat:Connect(function()
+                if not Toggles.FlyEnabled.Value or not RootPart then
+                    return
+                end
+                local moveDir = Vector3.new(0,0,0)
+                local f = Camera.CFrame.LookVector
+                local r = Camera.CFrame.RightVector
+                if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveDir = moveDir + f end
+                if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveDir = moveDir - f end
+                if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveDir = moveDir - r end
+                if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveDir = moveDir + r end
+                if UserInputService:IsKeyDown(Enum.KeyCode.Space) then moveDir = moveDir + Vector3.new(0,1,0) end
+                if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then moveDir = moveDir - Vector3.new(0,1,0) end
+
+                if moveDir.Magnitude > 0 then
+                    moveDir = moveDir.Unit * Options.FlySpeed.Value
+                end
+
+                if FlyBodyVelocity then
+                    FlyBodyVelocity.Velocity = moveDir
+                end
+                if FlyBodyGyro then
+                    FlyBodyGyro.CFrame = CFrame.lookAt(RootPart.Position, RootPart.Position + f)
+                end
+            end)
+        end
     else
-        if FlyBodyVelocity then FlyBodyVelocity:Destroy(); FlyBodyVelocity = nil end
-        if FlyBodyGyro then FlyBodyGyro:Destroy(); FlyBodyGyro = nil end
+        -- Disable fly: destroy bodies, stop loop, reset PlatformStand
+        if FlyBodyVelocity then
+            FlyBodyVelocity:Destroy()
+            FlyBodyVelocity = nil
+        end
+        if FlyBodyGyro then
+            FlyBodyGyro:Destroy()
+            FlyBodyGyro = nil
+        end
+        if flyLoopConnection then
+            flyLoopConnection:Disconnect()
+            flyLoopConnection = nil
+        end
+        if Humanoid then
+            Humanoid.PlatformStand = false
+        end
+        if RootPart then
+            RootPart.Velocity = Vector3.new(0,0,0)
+        end
     end
 
     if Toggles.FlingTargetEnabled and Toggles.FlingTargetEnabled.Value and RootPart then
