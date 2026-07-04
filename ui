@@ -173,11 +173,28 @@ local Mouse = LocalPlayer:GetMouse()
 local ESPObjects = {}
 local FlyBodyVelocity = nil
 local FlyBodyGyro = nil
-local flyLoopConnection = nil   -- <-- NEW: for managing fly loop
+local flyLoopConnection = nil   -- dedicated fly loop connection
 
 local OrigAmbient = Lighting.Ambient
 local OrigOutdoorAmbient = Lighting.OutdoorAmbient
 local OrigBrightness = Lighting.Brightness
+
+-- ==========================================
+-- CLEANUP FUNCTION (called on unload)
+-- ==========================================
+local function cleanupFly()
+    if FlyBodyVelocity then FlyBodyVelocity:Destroy(); FlyBodyVelocity = nil end
+    if FlyBodyGyro then FlyBodyGyro:Destroy(); FlyBodyGyro = nil end
+    if flyLoopConnection then flyLoopConnection:Disconnect(); flyLoopConnection = nil end
+    
+    local char = LocalPlayer.Character
+    if char then
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if hum then hum.PlatformStand = false end
+        local root = char:FindFirstChild("HumanoidRootPart")
+        if root then root.Velocity = Vector3.new(0,0,0) end
+    end
+end
 
 Library:OnUnload(function()
     for _, elements in pairs(ESPObjects) do 
@@ -187,9 +204,7 @@ Library:OnUnload(function()
         if elements.Health then elements.Health:Remove() end
     end
     table.clear(ESPObjects)
-    if FlyBodyVelocity then FlyBodyVelocity:Destroy() end
-    if FlyBodyGyro then FlyBodyGyro:Destroy() end
-    if flyLoopConnection then flyLoopConnection:Disconnect() end
+    cleanupFly()
     workspace.Gravity = 196.2
     Lighting.Ambient = OrigAmbient
     Lighting.OutdoorAmbient = OrigOutdoorAmbient
@@ -197,6 +212,24 @@ Library:OnUnload(function()
     Library.Unloaded = true
 end)
 
+-- ==========================================
+-- CHARACTER RESPAWN HANDLER
+-- ==========================================
+LocalPlayer.CharacterAdded:Connect(function(newChar)
+    -- If Fly is off, ensure PlatformStand is false on new character
+    if not Toggles.FlyEnabled.Value then
+        task.wait(0.1)
+        local hum = newChar:FindFirstChildOfClass("Humanoid")
+        if hum then hum.PlatformStand = false end
+    else
+        -- If Fly is on, re-apply fly to new character (will be handled in loop)
+        -- The loop will recreate bodies on next RenderStepped
+    end
+end)
+
+-- ==========================================
+-- INFINITE JUMP
+-- ==========================================
 UserInputService.JumpRequest:Connect(function()
     if Toggles.InfiniteJump and Toggles.InfiniteJump.Value then
         local character = LocalPlayer.Character
@@ -206,6 +239,9 @@ UserInputService.JumpRequest:Connect(function()
     end
 end)
 
+-- ==========================================
+-- MAIN LOOP (RenderStepped)
+-- ==========================================
 local LoopConnection
 LoopConnection = RunService.RenderStepped:Connect(function(dt)
     if Library.Unloaded then
@@ -217,7 +253,7 @@ LoopConnection = RunService.RenderStepped:Connect(function(dt)
     local Humanoid = Character and Character:FindFirstChildOfClass("Humanoid")
     local RootPart = Character and Character:FindFirstChild("HumanoidRootPart")
 
-    -- Real-time coordinate updating logic
+    -- Update coordinates
     if RootPart then
         local pos = RootPart.Position
         MyCoordsLabel:SetText(string.format("Your Position: X: %.1f | Y: %.1f | Z: %.1f", pos.X, pos.Y, pos.Z))
@@ -225,21 +261,19 @@ LoopConnection = RunService.RenderStepped:Connect(function(dt)
         MyCoordsLabel:SetText("Your Position: Character Not Found")
     end
 
-    -- Player Follower Logic
+    -- Player Follower
     if Toggles.FollowEnabled and Toggles.FollowEnabled.Value and RootPart then
         local targetName = Options.TargetPlayer.Value
         local targetPlayer = Players:FindFirstChild(targetName)
-        
         if targetPlayer and targetPlayer.Character and targetPlayer.Character:FindFirstChild('HumanoidRootPart') then
             local targetRoot = targetPlayer.Character.HumanoidRootPart
             local offset = targetRoot.CFrame.LookVector * -3
             local targetCFrame = targetRoot.CFrame + offset
-            
             RootPart.CFrame = targetCFrame
         end
     end
 
-    -- Health Modifications Logic
+    -- Health modifications
     if Humanoid then
         if Toggles.GodmodeEnabled and Toggles.GodmodeEnabled.Value then
             Humanoid.MaxHealth = math.huge
@@ -248,7 +282,6 @@ LoopConnection = RunService.RenderStepped:Connect(function(dt)
             if Humanoid.MaxHealth == math.huge then
                 Humanoid.MaxHealth = 100
             end
-            
             if Toggles.RegenEnabled and Toggles.RegenEnabled.Value then
                 Humanoid.Health = math.min(Humanoid.MaxHealth, Humanoid.Health + (Options.RegenAmount.Value * dt))
             end
@@ -265,6 +298,7 @@ LoopConnection = RunService.RenderStepped:Connect(function(dt)
     end
     workspace.Gravity = Options.GravitySlider.Value
 
+    -- Noclip
     if Toggles.NoclipEnabled and Toggles.NoclipEnabled.Value and Character then
         for _, part in pairs(Character:GetChildren()) do
             if part:IsA("BasePart") then
@@ -273,11 +307,11 @@ LoopConnection = RunService.RenderStepped:Connect(function(dt)
         end
     end
 
-    -- ============================================================
-    --  NEW SMOOTH FLY (no fling)
-    -- ============================================================
+    -- ==========================================
+    -- SMOOTH FLY with cleanup
+    -- ==========================================
     if Toggles.FlyEnabled and Toggles.FlyEnabled.Value and RootPart then
-        -- Create fly bodies if not existing
+        -- Create bodies if missing
         if not FlyBodyVelocity then
             FlyBodyVelocity = Instance.new("BodyVelocity")
             FlyBodyVelocity.MaxForce = Vector3.new(1e5, 1e5, 1e5)
@@ -294,7 +328,7 @@ LoopConnection = RunService.RenderStepped:Connect(function(dt)
             end
         end
 
-        -- Start the continuous fly loop if not already running
+        -- Start the dedicated fly loop if not running
         if not flyLoopConnection then
             flyLoopConnection = RunService.Heartbeat:Connect(function()
                 if not Toggles.FlyEnabled.Value or not RootPart then
@@ -323,19 +357,9 @@ LoopConnection = RunService.RenderStepped:Connect(function(dt)
             end)
         end
     else
-        -- Disable fly: destroy bodies, stop loop, reset PlatformStand
-        if FlyBodyVelocity then
-            FlyBodyVelocity:Destroy()
-            FlyBodyVelocity = nil
-        end
-        if FlyBodyGyro then
-            FlyBodyGyro:Destroy()
-            FlyBodyGyro = nil
-        end
-        if flyLoopConnection then
-            flyLoopConnection:Disconnect()
-            flyLoopConnection = nil
-        end
+        -- Fly is OFF: cleanup everything and reset character
+        cleanupFly()
+        -- Ensure PlatformStand is false (in case cleanup missed)
         if Humanoid then
             Humanoid.PlatformStand = false
         end
@@ -343,8 +367,8 @@ LoopConnection = RunService.RenderStepped:Connect(function(dt)
             RootPart.Velocity = Vector3.new(0,0,0)
         end
     end
-    -- ============================================================
 
+    -- Fling Target
     if Toggles.FlingTargetEnabled and Toggles.FlingTargetEnabled.Value and RootPart then
         local targetPlayer = Players:FindFirstChild(Options.FlingTargetDropdown.Value)
         if targetPlayer and targetPlayer.Character and targetPlayer.Character:FindFirstChild("HumanoidRootPart") then
@@ -355,6 +379,7 @@ LoopConnection = RunService.RenderStepped:Connect(function(dt)
         end
     end
 
+    -- Fullbright
     if Toggles.Fullbright and Toggles.Fullbright.Value then
         Lighting.Ambient = Color3.fromRGB(255, 255, 255)
         Lighting.OutdoorAmbient = Color3.fromRGB(255, 255, 255)
@@ -365,16 +390,15 @@ LoopConnection = RunService.RenderStepped:Connect(function(dt)
         Lighting.Brightness = OrigBrightness
     end
 
+    -- Aimbot
     if Toggles.AimbotEnabled and Toggles.AimbotEnabled.Value then
         local ClosestPlayer = nil
         local ShortestDistance = math.huge
         local TargetBone = (Options.AimPart and Options.AimPart.Value) or 'Head'
-        
         for _, Player in pairs(Players:GetPlayers()) do
             if Player ~= LocalPlayer and Player.Character and Player.Character:FindFirstChild(TargetBone) then
                 local TargetPart = Player.Character[TargetBone]
                 local Vector, OnScreen = Camera:WorldToViewportPoint(TargetPart.Position)
-                
                 if OnScreen then
                     local Distance = (Vector2.new(Mouse.X, Mouse.Y) - Vector2.new(Vector.X, Vector.Y)).Magnitude
                     if Distance < ShortestDistance then
@@ -384,7 +408,6 @@ LoopConnection = RunService.RenderStepped:Connect(function(dt)
                 end
             end
         end
-        
         if ClosestPlayer then
             local Smoothing = (Options.AimSmoothing and Options.AimSmoothing.Value) or 1
             local Goal = CFrame.new(Camera.CFrame.Position, ClosestPlayer.Position)
@@ -392,7 +415,7 @@ LoopConnection = RunService.RenderStepped:Connect(function(dt)
         end
     end
 
-    -- Extended Visuals Execution
+    -- ESP
     local BoxEnabled = Toggles.ESPEnabled and Toggles.ESPEnabled.Value
     local LinesEnabled = Toggles.ESPLines and Toggles.ESPLines.Value
     local NamesEnabled = Toggles.ESPNames and Toggles.ESPNames.Value
