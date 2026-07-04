@@ -173,7 +173,7 @@ local Mouse = LocalPlayer:GetMouse()
 local ESPObjects = {}
 local FlyBodyVelocity = nil
 local FlyBodyGyro = nil
-local flyLoopConnection = nil
+local flyLoopConnection = nil   -- <-- NEW: for managing fly loop
 
 local OrigAmbient = Lighting.Ambient
 local OrigOutdoorAmbient = Lighting.OutdoorAmbient
@@ -273,7 +273,9 @@ LoopConnection = RunService.RenderStepped:Connect(function(dt)
         end
     end
 
-    -- ===== REPLACED FLY LOGIC (SMOOTH, NO FLING) =====
+    -- ============================================================
+    --  NEW SMOOTH FLY (no fling)
+    -- ============================================================
     if Toggles.FlyEnabled and Toggles.FlyEnabled.Value and RootPart then
         -- Create fly bodies if not existing
         if not FlyBodyVelocity then
@@ -287,18 +289,12 @@ LoopConnection = RunService.RenderStepped:Connect(function(dt)
             FlyBodyGyro.P = 1e5
             FlyBodyGyro.Parent = RootPart
 
-            -- Set PlatformStand to prevent falling
             if Humanoid then
                 Humanoid.PlatformStand = true
             end
         end
 
-        -- Update velocity in a separate loop (once per frame) – but we can do it inside this render loop
-        -- However, to avoid lag, we'll use a separate connection that runs every heartbeat.
-        -- We'll handle that below in a separate spawn, but for immediate response we can update here.
-        -- But we need to also handle key input smoothly. Let's use a continuous loop outside.
-
-        -- We'll start a dedicated fly loop if not already running.
+        -- Start the continuous fly loop if not already running
         if not flyLoopConnection then
             flyLoopConnection = RunService.Heartbeat:Connect(function()
                 if not Toggles.FlyEnabled.Value or not RootPart then
@@ -347,6 +343,7 @@ LoopConnection = RunService.RenderStepped:Connect(function(dt)
             RootPart.Velocity = Vector3.new(0,0,0)
         end
     end
+    -- ============================================================
 
     if Toggles.FlingTargetEnabled and Toggles.FlingTargetEnabled.Value and RootPart then
         local targetPlayer = Players:FindFirstChild(Options.FlingTargetDropdown.Value)
